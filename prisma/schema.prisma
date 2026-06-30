@@ -1,0 +1,117 @@
+// Prisma schema — Product Management Assessment
+// Datasource is PostgreSQL. All entities use UUID PKs and soft deletes (deleted_at).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String    @id @default(uuid()) @map("user_id") @db.Uuid
+  email        String    @unique
+  passwordHash String    @map("password_hash")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+  deletedAt    DateTime? @map("deleted_at")
+
+  categories Category[]
+  products   Product[]
+  uploads    BulkUpload[]
+
+  @@index([deletedAt])
+  @@map("users")
+}
+
+model Category {
+  id             String    @id @default(uuid()) @map("category_id") @db.Uuid
+  categoryName   String    @map("category_name")
+  normalizedName String    @map("normalized_name")
+  createdBy      String    @map("created_by") @db.Uuid
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+  deletedAt      DateTime? @map("deleted_at")
+
+  creator  User      @relation(fields: [createdBy], references: [id])
+  products Product[]
+
+  // NOTE: A *partial* unique index on (normalized_name) WHERE deleted_at IS NULL
+  // is created via prisma/sql/partial_unique_index.sql — Prisma schema cannot
+  // express partial indexes. The plain index below speeds lookups.
+  @@index([normalizedName])
+  @@index([createdBy])
+  @@index([deletedAt])
+  @@map("categories")
+}
+
+model Product {
+  id           String    @id @default(uuid()) @map("product_id") @db.Uuid
+  productName  String    @map("product_name")
+  imageUrl     String?   @map("image_url")
+  price        Decimal   @db.Decimal(12, 2)
+  categoryId   String    @map("category_id") @db.Uuid
+  createdBy    String    @map("created_by") @db.Uuid
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+  deletedAt    DateTime? @map("deleted_at")
+
+  category Category @relation(fields: [categoryId], references: [id])
+  creator  User     @relation(fields: [createdBy], references: [id])
+
+  @@index([categoryId])
+  @@index([createdBy])
+  @@index([productName])
+  @@index([deletedAt])
+  @@index([createdAt])
+  @@map("products")
+}
+
+enum BulkUploadStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  SUCCESS
+  PARTIAL_SUCCESS
+  FAILED
+}
+
+model BulkUpload {
+  id              String           @id @default(uuid()) @map("upload_id") @db.Uuid
+  status          BulkUploadStatus @default(NOT_STARTED)
+  originalName    String           @map("original_name")
+  storedPath      String           @map("stored_path")
+  fileSizeBytes   Int              @map("file_size_bytes")
+  totalRows       Int              @default(0) @map("total_rows")
+  processedRows   Int              @default(0) @map("processed_rows")
+  successRows     Int              @default(0) @map("success_rows")
+  failedRows      Int              @default(0) @map("failed_rows")
+  errorMessage    String?          @map("error_message")
+  createdBy       String           @map("created_by") @db.Uuid
+  startedAt       DateTime?        @map("started_at")
+  finishedAt      DateTime?        @map("finished_at")
+  createdAt       DateTime         @default(now()) @map("created_at")
+  updatedAt       DateTime         @updatedAt @map("updated_at")
+
+  creator     User                   @relation(fields: [createdBy], references: [id])
+  failedItems BulkUploadFailedItem[]
+
+  @@index([createdBy])
+  @@index([status])
+  @@map("bulk_uploads")
+}
+
+model BulkUploadFailedItem {
+  id            String   @id @default(uuid()) @map("id") @db.Uuid
+  uploadId      String   @map("upload_id") @db.Uuid
+  rowNumber     Int      @map("row_number")
+  failureReason String   @map("failure_reason")
+  rawData       Json     @map("raw_data")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  upload BulkUpload @relation(fields: [uploadId], references: [id], onDelete: Cascade)
+
+  @@index([uploadId])
+  @@map("bulk_upload_failed_items")
+}
