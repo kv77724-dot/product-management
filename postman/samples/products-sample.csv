@@ -2,5 +2,5 @@ productName,price,imageUrl,categoryName
 Wireless Mouse,24.99,https://cdn.example.com/mouse.jpg,Accessories
 Mechanical Keyboard,89.50,https://cdn.example.com/kb.jpg,Accessories
 USB-C Cable,9.99,,Cables
-Invalid No Price,,https://cdn.example.com/x.jpg,Misc
-4K Monitor,329.00,https://cdn.example.com/monitor.jpg,Displays
+Invalid No Price,-2,https://cdn.example.com/x.jpg,Misc
+,,https://cdn.example.com/monitor.jpg,Displays

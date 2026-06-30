@@ -11,6 +11,12 @@ const productRepository = {
     return prisma.product.findFirst({ where: { id, deletedAt: null }, include: productInclude });
   },
 
+  // Any state, including soft-deleted — used to tell "not found" apart from
+  // "already deleted".
+  findById(id) {
+    return prisma.product.findUnique({ where: { id }, include: productInclude });
+  },
+
   create(data) {
     return prisma.product.create({ data, include: productInclude });
   },

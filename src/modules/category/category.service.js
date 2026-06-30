@@ -8,6 +8,14 @@ function normalize(name) {
   return name.trim().toLowerCase();
 }
 
+// Fetch a category, distinguishing "never existed" (404) from "soft-deleted" (410).
+async function findActiveOrThrow(id) {
+  const category = await categoryRepository.findById(id);
+  if (!category) throw ApiError.notFound('Category not found');
+  if (category.deletedAt) throw ApiError.gone('Category has already been deleted');
+  return category;
+}
+
 const categoryService = {
   async create({ categoryName }, userId) {
     const normalizedName = normalize(categoryName);
@@ -24,9 +32,7 @@ const categoryService = {
   },
 
   async getById(id) {
-    const category = await categoryRepository.findActiveById(id);
-    if (!category) throw ApiError.notFound('Category not found');
-    return category;
+    return findActiveOrThrow(id);
   },
 
   async list(query) {
@@ -41,8 +47,7 @@ const categoryService = {
   },
 
   async update(id, { categoryName }, userId) {
-    const category = await categoryRepository.findActiveById(id);
-    if (!category) throw ApiError.notFound('Category not found');
+    const category = await findActiveOrThrow(id);
     if (category.createdBy !== userId) {
       throw ApiError.forbidden('You can only update categories you created');
     }
@@ -59,8 +64,7 @@ const categoryService = {
   },
 
   async remove(id, userId) {
-    const category = await categoryRepository.findActiveById(id);
-    if (!category) throw ApiError.notFound('Category not found');
+    const category = await findActiveOrThrow(id);
     if (category.createdBy !== userId) {
       throw ApiError.forbidden('You can only delete categories you created');
     }

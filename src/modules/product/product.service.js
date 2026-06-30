@@ -11,6 +11,14 @@ async function assertCategoryExists(categoryId) {
   return category;
 }
 
+// Fetch a product, distinguishing "never existed" (404) from "soft-deleted" (410).
+async function findActiveOrThrow(id) {
+  const product = await productRepository.findById(id);
+  if (!product) throw ApiError.notFound('Product not found');
+  if (product.deletedAt) throw ApiError.gone('Product has already been deleted');
+  return product;
+}
+
 const productService = {
   async create(input, userId) {
     await assertCategoryExists(input.categoryId);
@@ -24,9 +32,7 @@ const productService = {
   },
 
   async getById(id) {
-    const product = await productRepository.findActiveById(id);
-    if (!product) throw ApiError.notFound('Product not found');
-    return product;
+    return findActiveOrThrow(id);
   },
 
   async list(query) {
@@ -47,8 +53,7 @@ const productService = {
   },
 
   async update(id, input, userId) {
-    const product = await productRepository.findActiveById(id);
-    if (!product) throw ApiError.notFound('Product not found');
+    const product = await findActiveOrThrow(id);
     if (product.createdBy !== userId) {
       throw ApiError.forbidden('You can only update products you created');
     }
@@ -66,8 +71,7 @@ const productService = {
   },
 
   async remove(id, userId) {
-    const product = await productRepository.findActiveById(id);
-    if (!product) throw ApiError.notFound('Product not found');
+    const product = await findActiveOrThrow(id);
     if (product.createdBy !== userId) {
       throw ApiError.forbidden('You can only delete products you created');
     }

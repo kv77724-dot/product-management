@@ -89,7 +89,7 @@ Swagger UI: `http://localhost:3000/docs` · OpenAPI JSON: `/docs.json`
 | `categories` | `category_id`, `category_name`, `normalized_name`, `created_by` | partial unique index on `normalized_name WHERE deleted_at IS NULL` |
 | `products` | `product_id`, `product_name`, `image_url`, `price`, `category_id`, `created_by` | belongs to exactly one category |
 | `bulk_uploads` | `upload_id`, `status`, file metadata, progress counters | status enum below |
-| `bulk_upload_failed_items` | `upload_id`, `row_number`, `failure_reason`, `raw_data` (JSONB) | one row per failed CSV row |
+| `bulk_upload_failed_items` | `upload_id`, `row_number`, `failure_reasons` (text[]), `raw_data` (JSONB) | one row per failed CSV row; **all** validation problems for that row are listed |
 
 All tables use UUID PKs and soft deletes (`deleted_at TIMESTAMP NULL`).
 
@@ -119,6 +119,10 @@ All routes are under `/api`. Everything except `auth/signup` and `auth/login` re
 **Standard response envelope:** `{ "success": true, "message": "...", "data": ..., "meta": {...} }`.
 Errors: `{ "success": false, "message": "...", "errors": [...] }`.
 
+**Behavior notes:**
+- **Price** must be `>= 0` (zero allowed for free items; negatives rejected) — enforced in the Product API and the bulk-upload validator.
+- **Soft-delete semantics:** acting on a record that never existed returns `404 Not Found`; acting on one that was already soft-deleted returns `410 Gone` with `"… has already been deleted"` (applies to GET/PUT/DELETE on categories and products).
+
 ---
 
 ## Bulk CSV upload
@@ -128,7 +132,7 @@ Required headers: `productName, price, imageUrl, categoryName`. Limit: 20 MB, `.
 Flow:
 1. `POST /api/bulk-uploads` (multipart `file`). File type, size, and headers are validated **before** any job is created.
 2. A `BulkUpload` row is created with status `NOT_STARTED` and the **`uploadId` is returned immediately (HTTP 202)**.
-3. A background task streams the CSV and processes it in batches (`BULK_BATCH_SIZE`, default 500), with stream pause/resume for backpressure. Valid rows are bulk-inserted; missing categories are auto-created (owned by the uploader); invalid rows are stored in `bulk_upload_failed_items`.
+3. A background task streams the CSV and processes it in batches (`BULK_BATCH_SIZE`, default 500), with stream pause/resume for backpressure. Valid rows are bulk-inserted; missing categories are auto-created (owned by the uploader); invalid rows are stored in `bulk_upload_failed_items` with **every** validation problem for the row collected into `failure_reasons` (e.g. a row with a bad price *and* a missing category reports both at once).
 4. Poll `GET /api/bulk-uploads/:id`.
 
 **Statuses:** `NOT_STARTED → IN_PROGRESS → SUCCESS | PARTIAL_SUCCESS | FAILED`

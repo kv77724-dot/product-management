@@ -11,6 +11,12 @@ const categoryRepository = {
     return prisma.category.findFirst({ where: { id, deletedAt: null } });
   },
 
+  // Any state, including soft-deleted — used to tell "not found" apart from
+  // "already deleted".
+  findById(id) {
+    return prisma.category.findUnique({ where: { id } });
+  },
+
   create(data) {
     return prisma.category.create({ data });
   },

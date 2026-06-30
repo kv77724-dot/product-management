@@ -3,6 +3,7 @@
 jest.mock('../src/modules/category/category.repository', () => ({
   findActiveByNormalizedName: jest.fn(),
   findActiveById: jest.fn(),
+  findById: jest.fn(),
   create: jest.fn(),
   update: jest.fn(),
   softDelete: jest.fn(),
@@ -40,29 +41,49 @@ describe('categoryService', () => {
 
   describe('update', () => {
     test('blocks non-owner with 403', async () => {
-      categoryRepository.findActiveById.mockResolvedValue({ id: 'c1', createdBy: OWNER });
+      categoryRepository.findById.mockResolvedValue({ id: 'c1', createdBy: OWNER });
       await expect(
         categoryService.update('c1', { categoryName: 'New' }, OTHER)
       ).rejects.toMatchObject({ statusCode: 403 });
     });
 
-    test('404 when missing', async () => {
-      categoryRepository.findActiveById.mockResolvedValue(null);
+    test('404 when never existed', async () => {
+      categoryRepository.findById.mockResolvedValue(null);
       await expect(
         categoryService.update('cX', { categoryName: 'New' }, OWNER)
       ).rejects.toMatchObject({ statusCode: 404 });
+    });
+
+    test('410 when already deleted', async () => {
+      categoryRepository.findById.mockResolvedValue({
+        id: 'c1',
+        createdBy: OWNER,
+        deletedAt: new Date(),
+      });
+      await expect(
+        categoryService.update('c1', { categoryName: 'New' }, OWNER)
+      ).rejects.toMatchObject({ statusCode: 410 });
     });
   });
 
   describe('remove', () => {
     test('refuses to delete category with active products', async () => {
-      categoryRepository.findActiveById.mockResolvedValue({ id: 'c1', createdBy: OWNER });
+      categoryRepository.findById.mockResolvedValue({ id: 'c1', createdBy: OWNER });
       categoryRepository.countActiveProducts.mockResolvedValue(3);
       await expect(categoryService.remove('c1', OWNER)).rejects.toMatchObject({ statusCode: 409 });
     });
 
+    test('410 when already deleted', async () => {
+      categoryRepository.findById.mockResolvedValue({
+        id: 'c1',
+        createdBy: OWNER,
+        deletedAt: new Date(),
+      });
+      await expect(categoryService.remove('c1', OWNER)).rejects.toMatchObject({ statusCode: 410 });
+    });
+
     test('soft-deletes when empty and owned', async () => {
-      categoryRepository.findActiveById.mockResolvedValue({ id: 'c1', createdBy: OWNER });
+      categoryRepository.findById.mockResolvedValue({ id: 'c1', createdBy: OWNER });
       categoryRepository.countActiveProducts.mockResolvedValue(0);
       categoryRepository.softDelete.mockResolvedValue({});
       await categoryService.remove('c1', OWNER);

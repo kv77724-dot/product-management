@@ -60,7 +60,7 @@ router.get('/:id', validate(idParam), bulkUploadController.status);
  *       - { in: query, name: page, schema: { type: integer, default: 1 } }
  *       - { in: query, name: limit, schema: { type: integer, default: 50 } }
  *     responses:
- *       200: { description: Failed rows with reason and raw data }
+ *       200: { description: Failed rows with failureReasons (array) and raw data }
  */
 router.get('/:id/failed-items', validate(listFailedSchema), bulkUploadController.failedItems);
 

@@ -103,12 +103,12 @@ model BulkUpload {
 }
 
 model BulkUploadFailedItem {
-  id            String   @id @default(uuid()) @map("id") @db.Uuid
-  uploadId      String   @map("upload_id") @db.Uuid
-  rowNumber     Int      @map("row_number")
-  failureReason String   @map("failure_reason")
-  rawData       Json     @map("raw_data")
-  createdAt     DateTime @default(now()) @map("created_at")
+  id             String   @id @default(uuid()) @map("id") @db.Uuid
+  uploadId       String   @map("upload_id") @db.Uuid
+  rowNumber      Int      @map("row_number")
+  failureReasons String[] @map("failure_reasons")
+  rawData        Json     @map("raw_data")
+  createdAt      DateTime @default(now()) @map("created_at")
 
   upload BulkUpload @relation(fields: [uploadId], references: [id], onDelete: Cascade)
 

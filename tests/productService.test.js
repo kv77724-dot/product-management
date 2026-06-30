@@ -2,6 +2,7 @@
 
 jest.mock('../src/modules/product/product.repository', () => ({
   findActiveById: jest.fn(),
+  findById: jest.fn(),
   create: jest.fn(),
   update: jest.fn(),
   softDelete: jest.fn(),
@@ -44,14 +45,25 @@ describe('productService', () => {
 
   describe('update', () => {
     test('blocks non-owner with 403', async () => {
-      productRepository.findActiveById.mockResolvedValue({ id: 'p1', createdBy: OWNER });
+      productRepository.findById.mockResolvedValue({ id: 'p1', createdBy: OWNER });
       await expect(
         productService.update('p1', { productName: 'X' }, OTHER)
       ).rejects.toMatchObject({ statusCode: 403 });
     });
 
+    test('410 when already deleted', async () => {
+      productRepository.findById.mockResolvedValue({
+        id: 'p1',
+        createdBy: OWNER,
+        deletedAt: new Date(),
+      });
+      await expect(
+        productService.update('p1', { productName: 'X' }, OWNER)
+      ).rejects.toMatchObject({ statusCode: 410 });
+    });
+
     test('validates new category when changed', async () => {
-      productRepository.findActiveById.mockResolvedValue({
+      productRepository.findById.mockResolvedValue({
         id: 'p1',
         createdBy: OWNER,
         categoryId: 'old',
@@ -88,10 +100,19 @@ describe('productService', () => {
 
   describe('remove', () => {
     test('soft-deletes when owned', async () => {
-      productRepository.findActiveById.mockResolvedValue({ id: 'p1', createdBy: OWNER });
+      productRepository.findById.mockResolvedValue({ id: 'p1', createdBy: OWNER });
       productRepository.softDelete.mockResolvedValue({});
       await productService.remove('p1', OWNER);
       expect(productRepository.softDelete).toHaveBeenCalledWith('p1');
+    });
+
+    test('410 when already deleted', async () => {
+      productRepository.findById.mockResolvedValue({
+        id: 'p1',
+        createdBy: OWNER,
+        deletedAt: new Date(),
+      });
+      await expect(productService.remove('p1', OWNER)).rejects.toMatchObject({ statusCode: 410 });
     });
   });
 });

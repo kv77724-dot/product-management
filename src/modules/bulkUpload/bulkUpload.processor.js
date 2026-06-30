@@ -1,11 +1,11 @@
-'use strict';
+"use strict";
 
-const fs = require('fs');
-const csv = require('csv-parser');
-const bulkUploadRepository = require('./bulkUpload.repository');
-const { REQUIRED_HEADERS } = require('./bulkUpload.validation');
-const env = require('../../config/env');
-const logger = require('../../config/logger');
+const fs = require("fs");
+const csv = require("csv-parser");
+const bulkUploadRepository = require("./bulkUpload.repository");
+const { csvRowSchema } = require("./bulkUpload.validation");
+const env = require("../../config/env");
+const logger = require("../../config/logger");
 
 const BATCH_SIZE = env.upload.batchSize;
 
@@ -13,27 +13,27 @@ function normalize(name) {
   return String(name).trim().toLowerCase();
 }
 
-// Validate one parsed CSV row. Returns { ok, value?, reason? }.
+// Validate one parsed CSV row with the shared Zod schema. `z.object` reports
+// problems from EVERY field at once, so the row's full list of issues is
+// returned (not just the first). Returns { ok, value?, reasons: string[] }.
 function validateRow(row) {
-  const productName = (row.productName || '').trim();
-  const categoryName = (row.categoryName || '').trim();
-  const imageUrl = (row.imageUrl || '').trim();
-  const priceRaw = (row.price || '').trim();
+  const parsed = csvRowSchema.safeParse(row);
 
-  if (!productName) return { ok: false, reason: 'productName is required' };
-  if (!categoryName) return { ok: false, reason: 'categoryName is required' };
-
-  const price = Number(priceRaw);
-  if (!priceRaw || Number.isNaN(price) || price <= 0) {
-    return { ok: false, reason: `price must be a positive number (got "${priceRaw}")` };
-  }
-  if (imageUrl && !/^https?:\/\//i.test(imageUrl)) {
-    return { ok: false, reason: 'imageUrl must be a valid http(s) URL' };
+  if (!parsed.success) {
+    return { ok: false, reasons: parsed.error.issues.map((i) => i.message) };
   }
 
+  const { productName, categoryName, price, imageUrl } = parsed.data;
   return {
     ok: true,
-    value: { productName, price, imageUrl: imageUrl || null, categoryName, normalizedCategory: normalize(categoryName) },
+    reasons: [],
+    value: {
+      productName,
+      price,
+      imageUrl: imageUrl || null,
+      categoryName,
+      normalizedCategory: normalize(categoryName),
+    },
   };
 }
 
@@ -42,12 +42,13 @@ function validateRow(row) {
  * (owned by the uploader). Uses & updates a shared cache map across batches.
  */
 async function resolveCategoryIds(validRows, categoryCache, userId) {
-  const needed = [...new Set(validRows.map((r) => r.normalizedCategory))].filter(
-    (n) => !categoryCache.has(n)
-  );
+  const needed = [
+    ...new Set(validRows.map((r) => r.normalizedCategory)),
+  ].filter((n) => !categoryCache.has(n));
 
   if (needed.length > 0) {
-    const existing = await bulkUploadRepository.findActiveCategoriesByNames(needed);
+    const existing =
+      await bulkUploadRepository.findActiveCategoriesByNames(needed);
     for (const c of existing) categoryCache.set(c.normalizedName, c.id);
 
     const stillMissing = needed.filter((n) => !categoryCache.has(n));
@@ -55,9 +56,10 @@ async function resolveCategoryIds(validRows, categoryCache, userId) {
       // Build display names from the first row that used each normalized name.
       const display = new Map();
       for (const r of validRows) {
-        if (!display.has(r.normalizedCategory)) display.set(r.normalizedCategory, r.categoryName);
+        if (!display.has(r.normalizedCategory))
+          display.set(r.normalizedCategory, r.categoryName);
       }
-      const prisma = require('../../config/prisma');
+      const prisma = require("../../config/prisma");
       await prisma.category.createMany({
         data: stillMissing.map((n) => ({
           categoryName: display.get(n),
@@ -66,7 +68,8 @@ async function resolveCategoryIds(validRows, categoryCache, userId) {
         })),
         skipDuplicates: true,
       });
-      const created = await bulkUploadRepository.findActiveCategoriesByNames(stillMissing);
+      const created =
+        await bulkUploadRepository.findActiveCategoriesByNames(stillMissing);
       for (const c of created) categoryCache.set(c.normalizedName, c.id);
     }
   }
@@ -77,16 +80,21 @@ async function resolveCategoryIds(validRows, categoryCache, userId) {
  * persist failed rows, and bump progress counters atomically.
  */
 async function processBatch(uploadId, userId, batch, categoryCache) {
-  const validated = batch.map((entry) => ({ ...entry, result: validateRow(entry.row) }));
+  const validated = batch.map((entry) => ({
+    ...entry,
+    result: validateRow(entry.row),
+  }));
 
-  const valid = validated.filter((v) => v.result.ok).map((v) => ({ ...v.result.value, rowNumber: v.rowNumber }));
+  const valid = validated
+    .filter((v) => v.result.ok)
+    .map((v) => ({ ...v.result.value, rowNumber: v.rowNumber }));
   const invalid = validated.filter((v) => !v.result.ok);
 
   let successCount = 0;
   const failedItems = invalid.map((v) => ({
     uploadId,
     rowNumber: v.rowNumber,
-    failureReason: v.result.reason,
+    failureReasons: v.result.reasons,
     rawData: v.row,
   }));
 
@@ -100,8 +108,12 @@ async function processBatch(uploadId, userId, batch, categoryCache) {
         failedItems.push({
           uploadId,
           rowNumber: r.rowNumber,
-          failureReason: 'Failed to resolve category',
-          rawData: { productName: r.productName, price: r.price, categoryName: r.categoryName },
+          failureReasons: ["Failed to resolve category"],
+          rawData: {
+            productName: r.productName,
+            price: r.price,
+            categoryName: r.categoryName,
+          },
         });
         continue;
       }
@@ -140,10 +152,10 @@ async function processUpload(upload) {
   const categoryCache = new Map();
 
   await bulkUploadRepository.update(uploadId, {
-    status: 'IN_PROGRESS',
+    status: "IN_PROGRESS",
     startedAt: new Date(),
   });
-  logger.info({ uploadId }, 'Bulk upload processing started');
+  logger.info({ uploadId }, "Bulk upload processing started");
 
   let batch = [];
   let rowNumber = 0; // data row counter (excludes header)
@@ -152,9 +164,9 @@ async function processUpload(upload) {
 
   try {
     await new Promise((resolve, reject) => {
-      const stream = fs.createReadStream(storedPath).pipe(
-        csv({ mapHeaders: ({ header }) => header.trim() })
-      );
+      const stream = fs
+        .createReadStream(storedPath)
+        .pipe(csv({ mapHeaders: ({ header }) => header.trim() }));
 
       // Async batch flush with stream pause/resume = backpressure.
       const flush = async () => {
@@ -163,7 +175,12 @@ async function processUpload(upload) {
         batch = [];
         stream.pause();
         try {
-          const { success, failed } = await processBatch(uploadId, userId, current, categoryCache);
+          const { success, failed } = await processBatch(
+            uploadId,
+            userId,
+            current,
+            categoryCache,
+          );
           totalSuccess += success;
           totalFailed += failed;
           stream.resume();
@@ -172,7 +189,7 @@ async function processUpload(upload) {
         }
       };
 
-      stream.on('data', (row) => {
+      stream.on("data", (row) => {
         rowNumber += 1;
         batch.push({ rowNumber, row });
         if (batch.length >= BATCH_SIZE) {
@@ -180,7 +197,7 @@ async function processUpload(upload) {
         }
       });
 
-      stream.on('end', async () => {
+      stream.on("end", async () => {
         try {
           await flush();
           resolve();
@@ -189,25 +206,28 @@ async function processUpload(upload) {
         }
       });
 
-      stream.on('error', reject);
+      stream.on("error", reject);
     });
 
-    // A job that simply finishes is SUCCESS (no row failures) or PARTIAL_SUCCESS
-    // (one or more rows failed validation/insert — even if ALL rows failed).
+    // A job that simply finishes is SUCCESS (no row failures)
+    // PARTIAL_SUCCESS (one or more rows failed validation/insert — even if ALL rows failed).
     // FAILED is reserved for unexpected job-level errors (caught below).
-    const finalStatus = totalFailed === 0 ? 'SUCCESS' : 'PARTIAL_SUCCESS';
+    const finalStatus = totalFailed === 0 ? "SUCCESS" : "PARTIAL_SUCCESS";
     await bulkUploadRepository.update(uploadId, {
       status: finalStatus,
       totalRows: rowNumber,
       finishedAt: new Date(),
     });
 
-    logger.info({ uploadId, totalRows: rowNumber, totalSuccess, totalFailed }, 'Bulk upload finished');
+    logger.info(
+      { uploadId, totalRows: rowNumber, totalSuccess, totalFailed },
+      "Bulk upload finished",
+    );
   } catch (err) {
-    logger.error({ uploadId, err }, 'Bulk upload failed unexpectedly');
+    logger.error({ uploadId, err }, "Bulk upload failed unexpectedly");
     await bulkUploadRepository.update(uploadId, {
-      status: 'FAILED',
-      errorMessage: err.message?.slice(0, 500) || 'Unexpected error',
+      status: "FAILED",
+      errorMessage: err.message?.slice(0, 500) || "Unexpected error",
       totalRows: rowNumber,
       finishedAt: new Date(),
     });
