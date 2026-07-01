@@ -2,17 +2,16 @@
 
 const { z } = require('zod');
 
-// Filters for the streamed product report. All optional.
 const productReportSchema = {
   query: z
     .object({
       categoryId: z.string().uuid().optional(),
       productId: z.string().uuid().optional(),
-      from: z.coerce.date().optional(), // created_at >= from
-      to: z.coerce.date().optional(), // created_at <= to
+      from: z.coerce.date().optional(),
+      to: z.coerce.date().optional(),
       minPrice: z.coerce.number().min(0).optional(),
       maxPrice: z.coerce.number().min(0).optional(),
-      // Cap the export size to keep it manageable (spec: pagination/limit).
+
       limit: z.coerce.number().int().min(1).optional(),
     })
     .strip()

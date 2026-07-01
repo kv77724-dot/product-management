@@ -1,6 +1,5 @@
 'use strict';
 
-// Avoid loading the Prisma-backed repository (no DB / generate needed for this unit test).
 jest.mock('../src/modules/bulkUpload/bulkUpload.repository', () => ({}));
 
 const { validateRow } = require('../src/modules/bulkUpload/bulkUpload.processor');
@@ -41,7 +40,7 @@ describe('bulk upload row validation', () => {
     const res = validateRow({ productName: '', price: 'abc', imageUrl: 'ftp://x', categoryName: '' });
     expect(res.ok).toBe(false);
     expect(Array.isArray(res.reasons)).toBe(true);
-    expect(res.reasons).toHaveLength(4); // productName, categoryName, price, imageUrl
+    expect(res.reasons).toHaveLength(4);
     expect(res.reasons.join(' | ')).toMatch(/productName/);
     expect(res.reasons.join(' | ')).toMatch(/categoryName/);
     expect(res.reasons.join(' | ')).toMatch(/price/);

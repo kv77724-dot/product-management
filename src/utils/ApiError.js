@@ -1,10 +1,5 @@
 'use strict';
 
-/**
- * Operational error with an HTTP status code. Anything thrown that is an
- * ApiError is considered "expected" and mapped to a clean client response;
- * everything else is treated as an unexpected 500.
- */
 class ApiError extends Error {
   constructor(statusCode, message, details = undefined) {
     super(message);

@@ -11,8 +11,6 @@ const categoryRepository = {
     return prisma.category.findFirst({ where: { id, deletedAt: null } });
   },
 
-  // Any state, including soft-deleted — used to tell "not found" apart from
-  // "already deleted".
   findById(id) {
     return prisma.category.findUnique({ where: { id } });
   },
@@ -37,7 +35,6 @@ const categoryRepository = {
     return { items, total };
   },
 
-  // Used by bulk upload / products to count active products in a category.
   countActiveProducts(categoryId) {
     return prisma.product.count({ where: { categoryId, deletedAt: null } });
   },

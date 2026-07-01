@@ -1,16 +1,5 @@
 'use strict';
 
-/**
- * Generates a products CSV for load testing, streamed to disk (flat memory).
- *
- *   node loadtest/generate-csv.js --rows 1000000 --invalid 0.05 --out loadtest/data/products.csv
- *
- * Flags:
- *   --rows     number of data rows (default 50000)
- *   --invalid  fraction of rows that are intentionally invalid (default 0.05)
- *   --out      output path (default loadtest/data/products.csv)
- */
-
 const fs = require('fs');
 const path = require('path');
 
@@ -28,7 +17,6 @@ const CATEGORIES = [
   'Audio', 'Storage', 'Peripherals', 'Networking',
 ];
 
-// Deterministic pseudo-random so runs are reproducible without Math.random bias.
 let seed = 123456789;
 const rand = () => {
   seed = (seed * 1103515245 + 12345) & 0x7fffffff;
@@ -53,13 +41,13 @@ async function main() {
     if (rand() < INVALID) {
       invalidCount++;
       switch (i % 3) {
-        case 0: // negative price
+        case 0:
           line = `Product ${i},-5,https://cdn.example.com/p${i}.jpg,${cat}\n`;
           break;
-        case 1: // missing product name
+        case 1:
           line = `,9.99,https://cdn.example.com/p${i}.jpg,${cat}\n`;
           break;
-        default: // non-numeric price (image left blank, which is valid)
+        default:
           line = `Product ${i},notanumber,,${cat}\n`;
       }
     } else {

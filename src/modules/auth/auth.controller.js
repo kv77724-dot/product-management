@@ -15,8 +15,6 @@ const authController = {
     sendSuccess(res, { message: 'Login successful', data: result });
   }),
 
-  // JWT is stateless — logout is a client-side concern (drop the token).
-  // We acknowledge it so clients can clear local state uniformly.
   logout: asyncHandler(async (_req, res) => {
     sendSuccess(res, { message: 'Logged out. Discard the access token on the client.' });
   }),

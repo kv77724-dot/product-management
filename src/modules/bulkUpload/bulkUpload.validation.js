@@ -14,27 +14,19 @@ const listFailedSchema = {
     .strip(),
 };
 
-// Required CSV headers per the spec.
 const REQUIRED_HEADERS = ['productName', 'price', 'imageUrl', 'categoryName'];
 
-// Helpers — CSV fields arrive as strings; trim, then validate.
 const trimmed = (v) => String(v ?? '').trim();
 
-/**
- * Validates one parsed CSV row. `z.object` reports issues from EVERY field in a
- * single pass, so a row with several problems yields several messages — matching
- * the "return all errors per row" behaviour. Output is the coerced/normalized
- * row (productName/categoryName trimmed, price as a number, imageUrl '' or URL).
- */
 const csvRowSchema = z.object({
   productName: z.preprocess(trimmed, z.string().min(1, 'productName is required')),
   categoryName: z.preprocess(trimmed, z.string().min(1, 'categoryName is required')),
   price: z.preprocess(
     (v) => {
       const s = trimmed(v);
-      if (s === '') return undefined; // empty -> "required"
+      if (s === '') return undefined;
       const n = Number(s);
-      return Number.isNaN(n) ? s : n; // non-numeric -> keep string -> "must be a number"
+      return Number.isNaN(n) ? s : n;
     },
     z
       .number({

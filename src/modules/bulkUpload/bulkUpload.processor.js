@@ -13,9 +13,6 @@ function normalize(name) {
   return String(name).trim().toLowerCase();
 }
 
-// Validate one parsed CSV row with the shared Zod schema. `z.object` reports
-// problems from EVERY field at once, so the row's full list of issues is
-// returned (not just the first). Returns { ok, value?, reasons: string[] }.
 function validateRow(row) {
   const parsed = csvRowSchema.safeParse(row);
 
@@ -37,10 +34,6 @@ function validateRow(row) {
   };
 }
 
-/**
- * Resolves category names to ids, auto-creating any that don't exist yet
- * (owned by the uploader). Uses & updates a shared cache map across batches.
- */
 async function resolveCategoryIds(validRows, categoryCache, userId) {
   const needed = [
     ...new Set(validRows.map((r) => r.normalizedCategory)),
@@ -53,7 +46,7 @@ async function resolveCategoryIds(validRows, categoryCache, userId) {
 
     const stillMissing = needed.filter((n) => !categoryCache.has(n));
     if (stillMissing.length > 0) {
-      // Build display names from the first row that used each normalized name.
+
       const display = new Map();
       for (const r of validRows) {
         if (!display.has(r.normalizedCategory))
@@ -75,10 +68,6 @@ async function resolveCategoryIds(validRows, categoryCache, userId) {
   }
 }
 
-/**
- * Processes one batch: resolve categories, bulk-insert valid products,
- * persist failed rows, and bump progress counters atomically.
- */
 async function processBatch(uploadId, userId, batch, categoryCache) {
   const validated = batch.map((entry) => ({
     ...entry,
@@ -142,11 +131,6 @@ async function processBatch(uploadId, userId, batch, categoryCache) {
   return { success: successCount, failed: failedItems.length };
 }
 
-/**
- * Streams the CSV file from disk and processes it in batches. Designed to run
- * in the background (fire-and-forget) so the HTTP request can return the
- * uploadId immediately. Updates BulkUpload status throughout.
- */
 async function processUpload(upload) {
   const { id: uploadId, storedPath, createdBy: userId } = upload;
   const categoryCache = new Map();
@@ -158,7 +142,7 @@ async function processUpload(upload) {
   logger.info({ uploadId }, "Bulk upload processing started");
 
   let batch = [];
-  let rowNumber = 0; // data row counter (excludes header)
+  let rowNumber = 0;
   let totalSuccess = 0;
   let totalFailed = 0;
 
@@ -167,10 +151,6 @@ async function processUpload(upload) {
       .createReadStream(storedPath)
       .pipe(csv({ mapHeaders: ({ header }) => header.trim() }));
 
-    // `for await` applies backpressure automatically and processes each batch
-    // sequentially, so the loop cannot finish before the final batch's inserts
-    // and counters commit (the old pause/resume + unawaited flush had that race,
-    // which under-counted rows and marked the job done too early).
     for await (const row of stream) {
       rowNumber += 1;
       batch.push({ rowNumber, row });
@@ -182,7 +162,6 @@ async function processUpload(upload) {
       }
     }
 
-    // Process the final partial batch.
     if (batch.length > 0) {
       const { success, failed } = await processBatch(uploadId, userId, batch, categoryCache);
       totalSuccess += success;
@@ -190,9 +169,6 @@ async function processUpload(upload) {
       batch = [];
     }
 
-    // A job that simply finishes is SUCCESS (no row failures)
-    // PARTIAL_SUCCESS (one or more rows failed validation/insert — even if ALL rows failed).
-    // FAILED is reserved for unexpected job-level errors (caught below).
     const finalStatus = totalFailed === 0 ? "SUCCESS" : "PARTIAL_SUCCESS";
     await bulkUploadRepository.update(uploadId, {
       status: finalStatus,
@@ -213,7 +189,7 @@ async function processUpload(upload) {
       finishedAt: new Date(),
     });
   } finally {
-    // Best-effort cleanup of the uploaded file.
+
     fs.promises.unlink(storedPath).catch(() => {});
   }
 }

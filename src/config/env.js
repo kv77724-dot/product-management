@@ -5,7 +5,7 @@ require('dotenv').config();
 function required(key) {
   const value = process.env[key];
   if (value === undefined || value === '') {
-    // Allow tests to run without a real secret by falling back where safe.
+
     if (process.env.NODE_ENV === 'test') return undefined;
     throw new Error(`Missing required environment variable: ${key}`);
   }
@@ -40,8 +40,8 @@ const env = {
 
   rateLimit: {
     windowMs: parseInt(process.env.RATE_LIMIT_WINDOW_MS || '900000', 10),
-    userMax: parseInt(process.env.RATE_LIMIT_MAX || '300', 10), // per authenticated user
-    authMax: parseInt(process.env.RATE_LIMIT_AUTH_MAX || '50', 10), // per IP on /auth
+    userMax: parseInt(process.env.RATE_LIMIT_MAX || '300', 10),
+    authMax: parseInt(process.env.RATE_LIMIT_AUTH_MAX || '50', 10),
   },
 };
 

@@ -15,7 +15,7 @@ describe('pagination util', () => {
   test('applies safe defaults and bounds', () => {
     expect(getPaginationParams({})).toMatchObject({ skip: 0, take: 20, page: 1 });
     expect(getPaginationParams({ page: 0, limit: 0 }).page).toBe(1);
-    expect(getPaginationParams({ limit: 9999 }).take).toBe(100); // capped
+    expect(getPaginationParams({ limit: 9999 }).take).toBe(100);
   });
 
   test('buildMeta reports page navigation flags', () => {

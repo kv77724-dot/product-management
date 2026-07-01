@@ -8,7 +8,7 @@ const bulkUploadController = {
   upload: asyncHandler(async (req, res) => {
     const result = await bulkUploadService.createUpload(req.file, req.user.id);
     sendSuccess(res, {
-      statusCode: 202, // Accepted — processing continues in the background
+      statusCode: 202,
       message: 'File accepted. Processing started. Poll the status endpoint with uploadId.',
       data: result,
     });

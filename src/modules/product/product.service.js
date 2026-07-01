@@ -11,7 +11,6 @@ async function assertCategoryExists(categoryId) {
   return category;
 }
 
-// Fetch a product, distinguishing "never existed" (404) from "soft-deleted" (410).
 async function findActiveOrThrow(id) {
   const product = await productRepository.findById(id);
   if (!product) throw ApiError.notFound('Product not found');

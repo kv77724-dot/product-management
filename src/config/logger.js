@@ -5,7 +5,7 @@ const env = require('./env');
 
 const logger = pino({
   level: env.isTest ? 'silent' : process.env.LOG_LEVEL || 'info',
-  base: undefined, // drop pid/hostname noise
+  base: undefined,
   timestamp: pino.stdTimeFunctions.isoTime,
   transport: env.isProd
     ? undefined

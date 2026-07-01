@@ -4,10 +4,6 @@ const QueryStream = require('pg-query-stream');
 const pool = require('../../config/pgPool');
 const env = require('../../config/env');
 
-/**
- * Builds a parameterized SQL query + params array from report filters.
- * Only non-deleted products are exported, joined to their category.
- */
 function buildProductQuery(filters) {
   const where = ['p.deleted_at IS NULL'];
   const params = [];
@@ -24,7 +20,6 @@ function buildProductQuery(filters) {
   if (filters.minPrice !== undefined) add('p.price >= $?', filters.minPrice);
   if (filters.maxPrice !== undefined) add('p.price <= $?', filters.maxPrice);
 
-  // Cap rows to keep exports manageable (spec). Honor user limit but never exceed max.
   const limit = Math.min(filters.limit || env.report.maxRows, env.report.maxRows);
   params.push(limit);
   const limitClause = `$${params.length}`;
@@ -47,11 +42,6 @@ function buildProductQuery(filters) {
   return { sql, params };
 }
 
-/**
- * Acquires a pooled client and opens a server-side cursor stream for the report.
- * The CALLER MUST release the client (recommended: in a stream `pipeline` callback).
- * Returns { client, stream }.
- */
 async function openProductCursor(filters) {
   const { sql, params } = buildProductQuery(filters);
   const client = await pool.connect();

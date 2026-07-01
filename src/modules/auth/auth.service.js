@@ -23,7 +23,7 @@ const authService = {
 
   async login({ email, password }) {
     const user = await authRepository.findByEmail(email);
-    // Same error for unknown email and wrong password (no user enumeration).
+
     if (!user) throw ApiError.unauthorized('Invalid email or password');
 
     const ok = await comparePassword(password, user.passwordHash);

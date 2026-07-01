@@ -8,7 +8,6 @@ function normalize(name) {
   return name.trim().toLowerCase();
 }
 
-// Fetch a category, distinguishing "never existed" (404) from "soft-deleted" (410).
 async function findActiveOrThrow(id) {
   const category = await categoryRepository.findById(id);
   if (!category) throw ApiError.notFound('Category not found');
@@ -20,7 +19,6 @@ const categoryService = {
   async create({ categoryName }, userId) {
     const normalizedName = normalize(categoryName);
 
-    // App-level guard in addition to the DB partial unique index.
     const clash = await categoryRepository.findActiveByNormalizedName(normalizedName);
     if (clash) throw ApiError.conflict('A category with this name already exists');
 

@@ -18,8 +18,6 @@ const storage = multer.diskStorage({
   },
 });
 
-// Reject anything that is not a .csv up front (defence in depth — headers are
-// re-validated by the bulk upload service before processing).
 function fileFilter(_req, file, cb) {
   const isCsv =
     path.extname(file.originalname).toLowerCase() === '.csv' &&

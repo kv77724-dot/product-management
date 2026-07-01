@@ -9,7 +9,6 @@ const ApiError = require('../../utils/ApiError');
 const { getPaginationParams, buildMeta } = require('../../utils/pagination');
 const logger = require('../../config/logger');
 
-// Reads only the first line of the CSV to validate headers without loading the file.
 async function readHeaderLine(filePath) {
   const rl = readline.createInterface({
     input: fs.createReadStream(filePath, { encoding: 'utf8' }),
@@ -24,7 +23,7 @@ async function readHeaderLine(filePath) {
 
 function parseHeaders(line) {
   return line
-    .replace(/^﻿/, '') // strip BOM
+    .replace(/^﻿/, '')
     .split(',')
     .map((h) => h.trim());
 }
@@ -33,7 +32,6 @@ const bulkUploadService = {
   async createUpload(file, userId) {
     if (!file) throw ApiError.badRequest('A CSV file is required (field name: "file")');
 
-    // Validate required headers up front; reject before creating a job.
     const headerLine = await readHeaderLine(file.path);
     const headers = parseHeaders(headerLine);
     const missing = REQUIRED_HEADERS.filter((h) => !headers.includes(h));
@@ -53,7 +51,6 @@ const bulkUploadService = {
       createdBy: userId,
     });
 
-    // Fire-and-forget background processing so the request returns immediately.
     setImmediate(() => {
       processUpload(upload).catch((err) =>
         logger.error({ uploadId: upload.id, err }, 'Background processor crashed')

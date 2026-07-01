@@ -12,7 +12,6 @@ const server = app.listen(env.port, () => {
   logger.info(`📚 API docs at http://localhost:${env.port}/docs`);
 });
 
-// Graceful shutdown — drain connections cleanly.
 async function shutdown(signal) {
   logger.info(`${signal} received, shutting down...`);
   server.close(async () => {
@@ -20,7 +19,7 @@ async function shutdown(signal) {
     logger.info('Closed DB connections. Bye.');
     process.exit(0);
   });
-  // Force-exit if it hangs.
+
   setTimeout(() => process.exit(1), 10000).unref();
 }
 

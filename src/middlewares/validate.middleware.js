@@ -3,11 +3,6 @@
 const { ZodError } = require('zod');
 const ApiError = require('../utils/ApiError');
 
-/**
- * Validates and coerces req.body / req.query / req.params against a Zod schema.
- * Pass a schema like: { body: zBody, query: zQuery, params: zParams }.
- * Parsed (coerced) values are written back so controllers get typed data.
- */
 function validate(schemas) {
   return (req, _res, next) => {
     try {

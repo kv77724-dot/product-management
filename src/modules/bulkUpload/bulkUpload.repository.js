@@ -15,7 +15,6 @@ const bulkUploadRepository = {
     return prisma.bulkUpload.update({ where: { id }, data });
   },
 
-  // Atomically bump progress counters during batch processing.
   incrementCounters(id, { processed = 0, success = 0, failed = 0 }) {
     return prisma.bulkUpload.update({
       where: { id },
@@ -49,7 +48,6 @@ const bulkUploadRepository = {
     return { items, total };
   },
 
-  // Resolve categoryName -> id for the user's active categories (used per batch).
   findActiveCategoriesByNames(normalizedNames) {
     return prisma.category.findMany({
       where: { normalizedName: { in: normalizedNames }, deletedAt: null },

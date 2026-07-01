@@ -12,11 +12,8 @@ const reportRoutes = require('../modules/report/report.routes');
 
 const router = Router();
 
-// Public — per-IP limit (brute-force guard; no user yet).
 router.use('/auth', authRateLimiter, authRoutes);
 
-// Everything below requires a valid JWT, then a per-user rate limit
-// (authenticate runs first so req.user is set for the limiter's key).
 router.use('/categories', authenticate, userRateLimiter, categoryRoutes);
 router.use('/products', authenticate, userRateLimiter, productRoutes);
 router.use('/bulk-uploads', authenticate, userRateLimiter, bulkUploadRoutes);

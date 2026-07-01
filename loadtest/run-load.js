@@ -1,28 +1,5 @@
 'use strict';
 
-/**
- * Concurrency load runner for the bulk-upload pipeline.
- *
- * Simulates N users that each: sign up (or log in) → upload the CSV → poll the
- * status endpoint until the job reaches a terminal state. Reports latency
- * percentiles, processing throughput, and failures.
- *
- *   node loadtest/run-load.js --users 1000 --concurrency 100 --csv loadtest/data/products.csv
- *
- * Flags:
- *   --base         API base URL (default http://localhost:3000)
- *   --users        total virtual users / uploads (default 100)
- *   --concurrency  max uploads in flight at once (default 50)
- *   --csv          CSV file to upload (default loadtest/data/products.csv)
- *   --poll         status poll interval ms (default 1000)
- *   --timeout      per-job poll timeout ms (default 900000 = 15 min)
- *   --password     password for the synthetic users (default Password123!)
- *
- * NOTE: run the server with the rate limiter relaxed or disabled, e.g.
- *   RATE_LIMIT_MAX=100000000 npm start      (or NODE_ENV=test npm start)
- * otherwise 1000 uploads from one IP will hit 429.
- */
-
 const fs = require('fs');
 const path = require('path');
 const { openAsBlob } = require('fs');
@@ -79,7 +56,7 @@ async function authUser(i) {
 }
 
 async function upload(token) {
-  // openAsBlob streams the file from disk — it is NOT read fully into memory.
+
   const blob = await openAsBlob(CONFIG.csv, { type: 'text/csv' });
   const form = new FormData();
   form.append('file', blob, 'products.csv');
@@ -97,7 +74,7 @@ async function pollUntilDone(token, uploadId) {
   const deadline = Date.now() + CONFIG.pollTimeoutMs;
   while (Date.now() < deadline) {
     const r = await jsonReq('GET', `${CONFIG.base}/api/bulk-uploads/${uploadId}`, { token });
-    // Fail fast on unexpected responses instead of silently polling forever.
+
     if (r.status === 429) throw new Error(RATE_LIMIT_HINT);
     if (r.status >= 500) throw new Error(`server error ${r.status} while polling`);
     if (r.status !== 200) throw new Error(`unexpected ${r.status} while polling: ${JSON.stringify(r.data)}`);
@@ -116,10 +93,10 @@ async function runUser(i) {
 
   const tUp = performance.now();
   const uploadId = await upload(token);
-  m.acceptMs = performance.now() - tUp; // time for server to accept (202)
+  m.acceptMs = performance.now() - tUp;
 
   const final = await pollUntilDone(token, uploadId);
-  m.e2eMs = performance.now() - tUp; // accept-start → terminal status
+  m.e2eMs = performance.now() - tUp;
   m.status = final.status;
   m.totalRows = final.totalRows;
   m.successRows = final.successRows;
@@ -130,7 +107,6 @@ async function runUser(i) {
   return m;
 }
 
-// Bounded-concurrency pool: at most `limit` runUser() in flight.
 async function pool(count, limit, fn) {
   const results = new Array(count);
   let next = 0;
@@ -170,7 +146,6 @@ async function main() {
   console.log(`  csv          ${CONFIG.csv} (${sizeMb} MB)`);
   console.log('');
 
-  // Quick reachability check.
   try {
     const h = await fetch(`${CONFIG.base}/health`);
     if (h.status === 429) {

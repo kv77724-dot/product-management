@@ -1,8 +1,5 @@
 'use strict';
 
-/**
- * Builds Prisma skip/take from page/limit and a pagination meta block.
- */
 function getPaginationParams({ page = 1, limit = 20 }) {
   const safePage = Math.max(1, Number(page) || 1);
   const safeLimit = Math.min(100, Math.max(1, Number(limit) || 20));

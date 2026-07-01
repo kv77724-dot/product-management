@@ -14,26 +14,19 @@ const { notFound, errorHandler } = require('./middlewares/error.middleware');
 function createApp() {
   const app = express();
 
-  // ---- Middleware pipeline (order matters) ----
   app.use(helmet());
   app.use(cors());
   app.use(pinoHttp({ logger, autoLogging: !logger.silent }));
   app.use(express.json({ limit: '1mb' }));
   app.use(express.urlencoded({ extended: true }));
-  // Rate limiting is applied per route group in ./routes (per-IP on /auth,
-  // per-user on the authenticated groups), not globally.
 
-  // ---- Health ----
   app.get('/health', (_req, res) => res.json({ success: true, status: 'ok' }));
 
-  // ---- API docs ----
   app.use('/docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec));
   app.get('/docs.json', (_req, res) => res.json(swaggerSpec));
 
-  // ---- Routes ----
   app.use('/api', routes);
 
-  // ---- 404 + error handling (last) ----
   app.use(notFound);
   app.use(errorHandler);
 

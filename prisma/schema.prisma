@@ -1,5 +1,4 @@
-// Prisma schema — Product Management Assessment
-// Datasource is PostgreSQL. All entities use UUID PKs and soft deletes (deleted_at).
+
 
 generator client {
   provider = "prisma-client-js"
@@ -38,9 +37,6 @@ model Category {
   creator  User      @relation(fields: [createdBy], references: [id])
   products Product[]
 
-  // NOTE: A *partial* unique index on (normalized_name) WHERE deleted_at IS NULL
-  // is created via prisma/sql/partial_unique_index.sql — Prisma schema cannot
-  // express partial indexes. The plain index below speeds lookups.
   @@index([normalizedName])
   @@index([createdBy])
   @@index([deletedAt])
