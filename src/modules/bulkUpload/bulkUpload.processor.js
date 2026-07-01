@@ -163,51 +163,32 @@ async function processUpload(upload) {
   let totalFailed = 0;
 
   try {
-    await new Promise((resolve, reject) => {
-      const stream = fs
-        .createReadStream(storedPath)
-        .pipe(csv({ mapHeaders: ({ header }) => header.trim() }));
+    const stream = fs
+      .createReadStream(storedPath)
+      .pipe(csv({ mapHeaders: ({ header }) => header.trim() }));
 
-      // Async batch flush with stream pause/resume = backpressure.
-      const flush = async () => {
-        if (batch.length === 0) return;
-        const current = batch;
+    // `for await` applies backpressure automatically and processes each batch
+    // sequentially, so the loop cannot finish before the final batch's inserts
+    // and counters commit (the old pause/resume + unawaited flush had that race,
+    // which under-counted rows and marked the job done too early).
+    for await (const row of stream) {
+      rowNumber += 1;
+      batch.push({ rowNumber, row });
+      if (batch.length >= BATCH_SIZE) {
+        const { success, failed } = await processBatch(uploadId, userId, batch, categoryCache);
+        totalSuccess += success;
+        totalFailed += failed;
         batch = [];
-        stream.pause();
-        try {
-          const { success, failed } = await processBatch(
-            uploadId,
-            userId,
-            current,
-            categoryCache,
-          );
-          totalSuccess += success;
-          totalFailed += failed;
-          stream.resume();
-        } catch (err) {
-          reject(err);
-        }
-      };
+      }
+    }
 
-      stream.on("data", (row) => {
-        rowNumber += 1;
-        batch.push({ rowNumber, row });
-        if (batch.length >= BATCH_SIZE) {
-          flush();
-        }
-      });
-
-      stream.on("end", async () => {
-        try {
-          await flush();
-          resolve();
-        } catch (err) {
-          reject(err);
-        }
-      });
-
-      stream.on("error", reject);
-    });
+    // Process the final partial batch.
+    if (batch.length > 0) {
+      const { success, failed } = await processBatch(uploadId, userId, batch, categoryCache);
+      totalSuccess += success;
+      totalFailed += failed;
+      batch = [];
+    }
 
     // A job that simply finishes is SUCCESS (no row failures)
     // PARTIAL_SUCCESS (one or more rows failed validation/insert — even if ALL rows failed).

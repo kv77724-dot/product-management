@@ -11,7 +11,9 @@
     "prisma:deploy": "prisma migrate deploy",
     "db:index": "psql \"$DATABASE_URL\" -f prisma/sql/partial_unique_index.sql",
     "test": "cross-env NODE_ENV=test jest --runInBand --forceExit",
-    "test:coverage": "cross-env NODE_ENV=test jest --runInBand --coverage --forceExit"
+    "test:coverage": "cross-env NODE_ENV=test jest --runInBand --coverage --forceExit",
+    "loadtest:gen": "node loadtest/generate-csv.js",
+    "loadtest:run": "node loadtest/run-load.js"
   },
   "keywords": ["express", "prisma", "postgresql", "jwt", "csv", "streaming"],
   "license": "MIT",

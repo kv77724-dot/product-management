@@ -40,7 +40,8 @@ const env = {
 
   rateLimit: {
     windowMs: parseInt(process.env.RATE_LIMIT_WINDOW_MS || '900000', 10),
-    max: parseInt(process.env.RATE_LIMIT_MAX || '300', 10),
+    userMax: parseInt(process.env.RATE_LIMIT_MAX || '300', 10), // per authenticated user
+    authMax: parseInt(process.env.RATE_LIMIT_AUTH_MAX || '50', 10), // per IP on /auth
   },
 };
 

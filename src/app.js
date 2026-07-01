@@ -8,7 +8,6 @@ const swaggerUi = require('swagger-ui-express');
 
 const logger = require('./config/logger');
 const swaggerSpec = require('./config/swagger');
-const apiRateLimiter = require('./middlewares/rateLimiter');
 const routes = require('./routes');
 const { notFound, errorHandler } = require('./middlewares/error.middleware');
 
@@ -21,7 +20,8 @@ function createApp() {
   app.use(pinoHttp({ logger, autoLogging: !logger.silent }));
   app.use(express.json({ limit: '1mb' }));
   app.use(express.urlencoded({ extended: true }));
-  app.use(apiRateLimiter);
+  // Rate limiting is applied per route group in ./routes (per-IP on /auth,
+  // per-user on the authenticated groups), not globally.
 
   // ---- Health ----
   app.get('/health', (_req, res) => res.json({ success: true, status: 'ok' }));

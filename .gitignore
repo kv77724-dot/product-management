@@ -6,6 +6,7 @@ coverage/
 logs/*.log
 uploads/*
 !uploads/.gitkeep
+loadtest/data/
 *.log
 .DS_Store
 dist/

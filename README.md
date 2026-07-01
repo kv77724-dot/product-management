@@ -41,7 +41,12 @@ src/
     └── report/            # streamed CSV report (pg-query-stream)
 ```
 
-**Middleware pipeline:** `helmet → cors → request logger → json/urlencoded → rate limiter → routes (JWT + validation) → 404 → error handler`.
+**Middleware pipeline:** `helmet → cors → request logger → json/urlencoded → routes (rate limit + JWT + validation) → 404 → error handler`.
+
+**Rate limiting** is applied per route group, not globally:
+
+- `/auth` (signup/login) — **per IP** (`RATE_LIMIT_AUTH_MAX`, default 50/window): brute-force guard before any user exists.
+- All protected routes — **per authenticated user**, keyed by JWT user id (`RATE_LIMIT_MAX`, default 300/window): one busy client can't exhaust the limit for others sharing an IP.
 
 ---
 
@@ -83,13 +88,13 @@ Swagger UI: `http://localhost:3000/docs` · OpenAPI JSON: `/docs.json`
 
 ## Data model
 
-| Entity | Key fields | Notes |
-|--------|-----------|-------|
-| `users` | `user_id` (UUID), `email` UNIQUE, `password_hash` | |
-| `categories` | `category_id`, `category_name`, `normalized_name`, `created_by` | partial unique index on `normalized_name WHERE deleted_at IS NULL` |
-| `products` | `product_id`, `product_name`, `image_url`, `price`, `category_id`, `created_by` | belongs to exactly one category |
-| `bulk_uploads` | `upload_id`, `status`, file metadata, progress counters | status enum below |
-| `bulk_upload_failed_items` | `upload_id`, `row_number`, `failure_reasons` (text[]), `raw_data` (JSONB) | one row per failed CSV row; **all** validation problems for that row are listed |
+| Entity                     | Key fields                                                                      | Notes                                                                           |
+| -------------------------- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `users`                    | `user_id` (UUID), `email` UNIQUE, `password_hash`                               |                                                                                 |
+| `categories`               | `category_id`, `category_name`, `normalized_name`, `created_by`                 | partial unique index on `normalized_name WHERE deleted_at IS NULL`              |
+| `products`                 | `product_id`, `product_name`, `image_url`, `price`, `category_id`, `created_by` | belongs to exactly one category                                                 |
+| `bulk_uploads`             | `upload_id`, `status`, file metadata, progress counters                         | status enum below                                                               |
+| `bulk_upload_failed_items` | `upload_id`, `row_number`, `failure_reasons` (text[]), `raw_data` (JSONB)       | one row per failed CSV row; **all** validation problems for that row are listed |
 
 All tables use UUID PKs and soft deletes (`deleted_at TIMESTAMP NULL`).
 
@@ -101,25 +106,26 @@ Relationships: User 1:N Category, User 1:N Product, Category 1:N Product.
 
 All routes are under `/api`. Everything except `auth/signup` and `auth/login` requires `Authorization: Bearer <token>`.
 
-| Method | Path | Description |
-|--------|------|-------------|
-| POST | `/api/auth/signup` | Register, returns JWT |
-| POST | `/api/auth/login` | Login, returns JWT |
-| POST | `/api/auth/logout` | Acknowledge logout (client drops token) |
-| GET | `/api/auth/me` | Current user |
-| GET/POST | `/api/categories` | List / create |
-| GET/PUT/DELETE | `/api/categories/:id` | Read / update / soft-delete (owner) |
-| GET/POST | `/api/products` | List (page/search/filter/sort) / create |
-| GET/PUT/DELETE | `/api/products/:id` | Read / update / soft-delete (owner) |
-| POST | `/api/bulk-uploads` | Upload CSV → `202` + `uploadId` |
-| GET | `/api/bulk-uploads/:id` | Poll status & progress |
-| GET | `/api/bulk-uploads/:id/failed-items` | Row-level failures |
-| GET | `/api/reports/products` | **Streamed** CSV download |
+| Method         | Path                                 | Description                             |
+| -------------- | ------------------------------------ | --------------------------------------- |
+| POST           | `/api/auth/signup`                   | Register, returns JWT                   |
+| POST           | `/api/auth/login`                    | Login, returns JWT                      |
+| POST           | `/api/auth/logout`                   | Acknowledge logout (client drops token) |
+| GET            | `/api/auth/me`                       | Current user                            |
+| GET/POST       | `/api/categories`                    | List / create                           |
+| GET/PUT/DELETE | `/api/categories/:id`                | Read / update / soft-delete (owner)     |
+| GET/POST       | `/api/products`                      | List (page/search/filter/sort) / create |
+| GET/PUT/DELETE | `/api/products/:id`                  | Read / update / soft-delete (owner)     |
+| POST           | `/api/bulk-uploads`                  | Upload CSV → `202` + `uploadId`         |
+| GET            | `/api/bulk-uploads/:id`              | Poll status & progress                  |
+| GET            | `/api/bulk-uploads/:id/failed-items` | Row-level failures                      |
+| GET            | `/api/reports/products`              | **Streamed** CSV download               |
 
 **Standard response envelope:** `{ "success": true, "message": "...", "data": ..., "meta": {...} }`.
 Errors: `{ "success": false, "message": "...", "errors": [...] }`.
 
 **Behavior notes:**
+
 - **Price** must be `>= 0` (zero allowed for free items; negatives rejected) — enforced in the Product API and the bulk-upload validator.
 - **Soft-delete semantics:** acting on a record that never existed returns `404 Not Found`; acting on one that was already soft-deleted returns `410 Gone` with `"… has already been deleted"` (applies to GET/PUT/DELETE on categories and products).
 
@@ -130,12 +136,14 @@ Errors: `{ "success": false, "message": "...", "errors": [...] }`.
 Required headers: `productName, price, imageUrl, categoryName`. Limit: 20 MB, `.csv` only.
 
 Flow:
+
 1. `POST /api/bulk-uploads` (multipart `file`). File type, size, and headers are validated **before** any job is created.
 2. A `BulkUpload` row is created with status `NOT_STARTED` and the **`uploadId` is returned immediately (HTTP 202)**.
-3. A background task streams the CSV and processes it in batches (`BULK_BATCH_SIZE`, default 500), with stream pause/resume for backpressure. Valid rows are bulk-inserted; missing categories are auto-created (owned by the uploader); invalid rows are stored in `bulk_upload_failed_items` with **every** validation problem for the row collected into `failure_reasons` (e.g. a row with a bad price *and* a missing category reports both at once).
+3. A background task streams the CSV and processes it in batches (`BULK_BATCH_SIZE`, default 500), with stream pause/resume for backpressure. Valid rows are bulk-inserted; missing categories are auto-created (owned by the uploader); invalid rows are stored in `bulk_upload_failed_items` with **every** validation problem for the row collected into `failure_reasons` (e.g. a row with a bad price _and_ a missing category reports both at once).
 4. Poll `GET /api/bulk-uploads/:id`.
 
 **Statuses:** `NOT_STARTED → IN_PROGRESS → SUCCESS | PARTIAL_SUCCESS | FAILED`
+
 - `PARTIAL_SUCCESS` — job completed with one or more row-level failures.
 - `FAILED` — job failed unexpectedly (DB unavailable, unreadable file, server exception).
 
@@ -159,6 +167,7 @@ Flow:
 > Prisma buffers entire result sets in JS memory, so the report endpoint deliberately drops to the raw `pg` driver for true streaming. Everything else uses Prisma.
 
 Example:
+
 ```bash
 curl -H "Authorization: Bearer $TOKEN" \
   "http://localhost:3000/api/reports/products?minPrice=10&limit=50000" -o products.csv
@@ -179,9 +188,47 @@ The unit suite mocks the repository layer, so it runs without a database or `pri
 
 ---
 
+## Load testing
+
+A dependency-free harness lives in `loadtest/` (uses Node's built-in `fetch`, `FormData`, and `fs.openAsBlob` — nothing to install).
+
+**1. Generate a CSV** (streamed to disk; reused by all virtual users):
+
+```bash
+npm run loadtest:gen -- --rows 1000000 --invalid 0.05    # ~70 MB, 5% invalid rows
+```
+
+**2. Run the server.** Protected routes are limited **per authenticated user**, so many users no longer share one bucket. Only `/auth` is limited per IP — so for a run that signs up many users from one machine, raise that:
+
+```bash
+RATE_LIMIT_AUTH_MAX=100000 npm start     # per-IP /auth limit; per-user limit stays at default
+```
+
+**3. Fire concurrent uploads** — each user signs up → uploads → polls to completion:
+
+```bash
+npm run loadtest:run -- --users 1000 --concurrency 100 --csv loadtest/data/products.csv
+```
+
+Flags: `--users` (total uploads), `--concurrency` (in flight at once), `--poll`, `--timeout`, `--base`.
+
+The runner reports: uploads ok/failed, terminal job statuses, total rows processed, overall **rows/sec**, and latency percentiles for **accept** (request → `202`), **end-to-end** (upload → terminal), and **server processing** (`startedAt → finishedAt`).
+
+**Ramp up gradually** (`--users 50 → 100 → 250 → 500 …`) and watch where it degrades. While a run is in flight, monitor the server:
+
+```bash
+# Postgres connections in use (watch this approach max_connections, default 100)
+psql -d product_management -c "SELECT count(*) FROM pg_stat_activity WHERE datname='product_management';"
+```
+
+plus host CPU/memory (Activity Monitor, or run the server with `node --inspect`).
+
+> **Expected ceiling:** processing runs _inside_ the API event loop (`setImmediate`) and shares a small DB pool, so as concurrency climbs you'll see accept/poll latency rise (event-loop starvation) and throughput plateau. Reaching **1000 users × 1M rows** needs the queue/worker + `COPY` re-architecture noted below — the harness is how you measure the before/after.
+
 ## Postman
 
 Import from `postman/`:
+
 - `Product-Management-Assessment.postman_collection.json`
 - `Product-Management-Assessment.postman_environment.json`
 
